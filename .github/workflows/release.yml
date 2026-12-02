@@ -1,0 +1,102 @@
+name: Release
+
+# On every version tag (v*), run the tests, build the image natively on an amd64
+# and an arm64 runner, and publish one multi-arch manifest to GHCR under the tag
+# (and `latest` for stable tags, not for pre-releases such as v1.0.0-rc.1).
+#
+# The image is pushed to ghcr.io/<namespace>/schema-file-server. The namespace is
+# the repository owner unless the repository variable GHCR_NAMESPACE overrides it
+# (for example `credebl`). GITHUB_TOKEN can only push to packages this repository
+# owns; to push to another namespace, store a token with `write:packages` in the
+# GHCR_TOKEN secret.
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE: ghcr.io/${{ vars.GHCR_NAMESPACE || github.repository_owner }}/schema-file-server
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun test
+
+  build:
+    name: Build (${{ matrix.arch }})
+    needs: test
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: true
+      matrix:
+        arch: [amd64, arm64]
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}
+
+      # Per-architecture staging tag scoped to this run, so the manifest below can
+      # only combine images pushed by this run and never collides with release tags.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          push: true
+          tags: ${{ env.IMAGE }}:ci-${{ github.run_id }}-${{ matrix.arch }}
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
+
+  publish-manifest:
+    name: Publish manifest
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Create and push multi-arch manifest
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          tags=(--tag "${IMAGE}:${TAG}")
+          if [[ "${TAG}" != *-* ]]; then
+            tags+=(--tag "${IMAGE}:latest")
+          else
+            echo "Not tagging latest: ${TAG} is a pre-release"
+          fi
+          docker buildx imagetools create "${tags[@]}" \
+            "${IMAGE}:ci-${GITHUB_RUN_ID}-amd64" \
+            "${IMAGE}:ci-${GITHUB_RUN_ID}-arm64"
+          docker buildx imagetools inspect "${IMAGE}:${TAG}"
