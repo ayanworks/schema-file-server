@@ -1,5 +1,8 @@
 {
   "name": "schema-file-server",
+  "version": "1.0.0",
+  "description": "A small file server that hosts JSON / JSON-LD credential schemas for CREDEBL",
+  "license": "Apache-2.0",
   "private": true,
   "type": "module",
   "scripts": {
