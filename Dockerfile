@@ -15,6 +15,7 @@ COPY --chown=app:app controllers ./controllers
 COPY --chown=app:app routes ./routes
 COPY --chown=app:app utils ./utils
 COPY --chown=app:app schemas ./schemas
+COPY --chown=app:app scripts ./scripts
 
 USER app
 

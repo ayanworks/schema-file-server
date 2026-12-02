@@ -12,7 +12,7 @@ authenticated `POST` and any verifier, wallet or agent can resolve it with a pub
 - **Publish schemas** – store a JSON schema under an id of your choice (the platform uses UUIDs).
 - **Public, cacheable resolution** – `GET /schemas/:id` needs no credentials, so any party can resolve the schema URL embedded in a credential.
 - **Write protection** – schemas can only be created with an HS256 JWT signed with your `JWT_TOKEN_SECRET`; existing schemas are never overwritten.
-- **Ready-made token** – a token is printed at start-up so you can wire it straight into `SCHEMA_FILE_SERVER_TOKEN`.
+- **Token on demand** – `bun run token` prints a ready-to-use token for `SCHEMA_FILE_SERVER_TOKEN`; nothing secret is written to the logs unless you opt in.
 - **CORS enabled** – any origin may read schemas from a browser.
 - **Plain files on disk** – each schema is stored as `schemas/<id>.json`; mount a volume to persist and back them up.
 - **Tiny footprint** – built on [Bun](https://bun.sh), no runtime dependencies, runs as an unprivileged user in a ~170 MB container image.
@@ -50,8 +50,9 @@ Copy `.env.demo` to `.env` (Bun loads it automatically):
 | Variable | Description |
 | -------- | ----------- |
 | `APP_PORT` | Port to listen on (default `4000`) |
-| `JWT_TOKEN_SECRET` | **Base64-encoded** HMAC secret used to sign and verify tokens (required) |
+| `JWT_TOKEN_SECRET` | **Base64-encoded** HMAC secret used to sign and verify tokens. **Required, no default**: the server refuses to start if it is missing or still a placeholder, and warns if it decodes to fewer than 32 bytes |
 | `ISSUER` | `iss` claim of the generated token |
+| `PRINT_AUTH_TOKEN` | Set to `true` to print a token at start-up. Off by default, because a token in the logs is a credential in the logs |
 
 Generate a secret with `openssl rand -base64 32`.
 
@@ -59,7 +60,7 @@ Generate a secret with `openssl rand -base64 32`.
 
 ```env
 SCHEMA_FILE_SERVER_URL='http://localhost:4000/schemas/'   # note the trailing slash
-SCHEMA_FILE_SERVER_TOKEN=<token printed at start-up>
+SCHEMA_FILE_SERVER_TOKEN=<output of `bun run token`>
 ```
 
 The platform `docker-compose.yml` already includes a `schema-file-server` service.
@@ -76,7 +77,8 @@ bun run start        # or: bun run dev  (restarts on change)
 ```bash
 docker build -t schema-file-server .
 docker run -d --env-file .env -p 4000:4000 -v "$PWD/schemas:/app/schemas" --name schema-file-server schema-file-server
-docker logs schema-file-server   # prints the Auth Token
+docker exec schema-file-server bun scripts/token.ts          # prints a token (never expires)
+docker exec schema-file-server bun scripts/token.ts 3600     # ...or one that expires in an hour
 ```
 
 The container runs as uid/gid `1993`; the mounted `schemas` directory must be writable by it.
