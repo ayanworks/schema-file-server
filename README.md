@@ -83,6 +83,10 @@ docker exec schema-file-server bun scripts/token.ts 3600     # ...or one that ex
 
 The container runs as uid/gid `1993`; the mounted `schemas` directory must be writable by it.
 
+### Releases
+
+Pushing a `v*` tag runs the Release workflow: it tests, builds `linux/amd64` and `linux/arm64` images on native runners and publishes a multi-arch image to `ghcr.io/<namespace>/schema-file-server:<tag>`. Stable tags (`v1.2.3`) also move `latest`; pre-release tags (`v1.2.3-rc.1`) do not. The namespace is the repository owner, or the `GHCR_NAMESPACE` repository variable when set. Pushing to a namespace this repository does not own needs a `write:packages` token in the `GHCR_TOKEN` secret.
+
 ## Development
 
 ```bash
