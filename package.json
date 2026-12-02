@@ -9,7 +9,8 @@
     "start": "bun run server.ts",
     "dev": "bun --watch run server.ts",
     "test": "bun test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "token": "bun run scripts/token.ts"
   },
   "devDependencies": {
     "@types/bun": "1.4.5",
