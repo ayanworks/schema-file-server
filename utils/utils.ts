@@ -1,27 +1,29 @@
-import { Header, Payload, create } from "https://deno.land/x/djwt@v3.0.1/mod.ts"
-import * as base64 from "https://deno.land/std@0.207.0/encoding/base64.ts"
 import { ISSUER, JWT_TOKEN_SECRET } from "../config.ts"
+import { create, decodeBase64, type Header, type Payload } from "./jwt.ts"
 
-export const secretKey = await crypto.subtle.importKey(
-  "raw",
-  base64.decodeBase64(JWT_TOKEN_SECRET),
-  { name: "HMAC", hash: "SHA-256" },
-  true,
-  ["sign", "verify"]
-)
+export const importSecretKey = (base64Secret: string): Promise<CryptoKey> =>
+  crypto.subtle.importKey(
+    "raw",
+    decodeBase64(base64Secret),
+    { name: "HMAC", hash: "SHA-256" },
+    true,
+    ["sign", "verify"],
+  )
+
+export const secretKey = await importSecretKey(JWT_TOKEN_SECRET)
 
 const header: Header = {
   alg: "HS256",
   typ: "JWT",
 }
 
-export const getAuthToken = async () => {
+export const getAuthToken = async (key: CryptoKey = secretKey) => {
   const payload: Payload = {
     iss: ISSUER,
     id: crypto.randomUUID(),
   }
 
-  const jwt = await create(header, payload, secretKey)
+  const jwt = await create(header, payload, key)
 
   return {
     token: jwt,
